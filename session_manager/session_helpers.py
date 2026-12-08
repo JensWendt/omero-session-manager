@@ -1,4 +1,7 @@
 from datetime import datetime, timezone
+from omero.model import SessionI
+
+from typing import Any
 
 MAX_DESCRIPTION_LENGTH = 100
 # ISession has no way to update Session.message, so the description is kept in the
@@ -11,12 +14,12 @@ def unwrap(value):
     return getattr(value, "val", value)
 
 
-def attr(session, name):
+def attr(session: SessionI, name: str) -> int | str | None:
     """Read a Session field, unwrapping rtypes."""
     return unwrap(getattr(session, name, None))
 
 
-def to_iso_datetime(epoch_millis):
+def to_iso_datetime(epoch_millis: int | str | None) -> str | None:
     """Convert epoch milliseconds to a UTC ISO-8601 string, or None."""
     if epoch_millis in (None, ""):
         return None
@@ -27,7 +30,7 @@ def to_iso_datetime(epoch_millis):
     return dt.isoformat()
 
 
-def clean_description(description):
+def clean_description(description: Any) -> str:
     """Validate and normalise a session description. Raises ValueError if invalid."""
     if not isinstance(description, str):
         raise ValueError("Description must be a string")
@@ -39,7 +42,7 @@ def clean_description(description):
     return description
 
 
-def minutes_to_millis(value):
+def minutes_to_millis(value: Any) -> int:
     """Convert an optional number of minutes to milliseconds (0 = server default)."""
     if value in (None, ""):
         return 0
@@ -52,9 +55,9 @@ def minutes_to_millis(value):
     return int(minutes * 60000)
 
 
-def timeout_update_millis(value):
-    """Like minutes_to_millis, but None means "leave unchanged" and 0 is refused.
-
+def timeout_update_millis(value: Any) -> int | None:
+    """
+    Like minutes_to_millis, but None means "leave unchanged" and 0 is refused.
     Non-admin users cannot disable a timeout on an existing session.
     """
     if value in (None, ""):
@@ -65,7 +68,7 @@ def timeout_update_millis(value):
     return millis
 
 
-def session_to_row(session, current_uuid, description=""):
+def session_to_row(session: SessionI, current_uuid: str, description: str = "") -> dict[str, Any]:
     """Describe a session for the client. The UUID is deliberately omitted."""
     started = attr(session, "started")
     return {
@@ -81,12 +84,12 @@ def session_to_row(session, current_uuid, description=""):
     }
 
 
-def sort_rows(rows):
+def sort_rows(rows: list[dict]) -> list[dict[str, Any]]:
     """Most recently started first."""
     return sorted(rows, key=lambda row: row.get("started") or 0, reverse=True)
 
 
-def find_session(sessions, session_id):
+def find_session(sessions: list[SessionI], session_id: int) -> SessionI | None:
     """Return the session with the given numeric id, or None."""
     for session in sessions:
         if attr(session, "id") == session_id:
