@@ -63,7 +63,7 @@ def get_session_description(service: ISessionPrx, session: SessionI) -> str:
     return __get_description(service, get_session_uuid(session))
 
 
-def set_session_description(service: ISessionPrx, session: SessionI, description: str) -> str:
+def set_session_description(service: ISessionPrx, session: SessionI, description: str) -> None:
     """Return the session description, or an empty string."""
     __set_description(service, get_session_uuid(session), description)
 
