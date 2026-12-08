@@ -47,7 +47,6 @@ def _body(request: HttpRequest) -> dict[str, Any]:
 
 
 CMD_ERRORS = {
-    "non-admin-disabling": "Only administrators can disable a timeout",
     "no-update-performed": "No change: the values are already set (or capped by the server maximum)",
     "no-session": "Session not found",
 }

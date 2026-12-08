@@ -21,19 +21,14 @@ def minutes_to_millis(value: Any) -> int:
         minutes = float(value)
     except (TypeError, ValueError):
         raise ValueError("Timeouts must be numbers of minutes")
-    if isinstance(value, bool) or minutes < 0 or minutes != minutes or minutes > 525600:
-        raise ValueError("Timeouts must be between 0 and 525600 minutes")
     return int(minutes * 60000)
 
 
 def timeout_update_millis(value: Any) -> int | None:
     """
-    Like minutes_to_millis, but None means "leave unchanged" and 0 is refused.
-    Non-admin users cannot disable a timeout on an existing session.
+    Like minutes_to_millis, but None means "leave unchanged".
     """
     if value in (None, ""):
         return None
     millis = minutes_to_millis(value)
-    if millis <= 0:
-        raise ValueError("A timeout must be greater than 0 minutes")
     return millis
