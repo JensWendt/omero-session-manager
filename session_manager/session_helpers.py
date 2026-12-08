@@ -1,7 +1,11 @@
-from datetime import datetime, timezone
+from omero.clients import BaseClient
+from omero.gateway import BlitzGateway, ExperimenterWrapper
+from omero.api import ISessionPrx
 from omero.model import SessionI
 
 from typing import Any
+
+from .time_helpers import to_iso_datetime
 
 MAX_DESCRIPTION_LENGTH = 100
 # ISession has no way to update Session.message, so the description is kept in the
@@ -9,25 +13,59 @@ MAX_DESCRIPTION_LENGTH = 100
 DESCRIPTION_KEY = "session_manager.description"
 
 
-def unwrap(value):
+def __unwrap(value):
     """Return the raw value of an OMERO rtype, or the value itself."""
     return getattr(value, "val", value)
 
 
-def attr(session: SessionI, name: str) -> int | str | None:
+def __attr(session: SessionI, name: str) -> int | str | None:
     """Read a Session field, unwrapping rtypes."""
-    return unwrap(getattr(session, name, None))
+    return __unwrap(getattr(session, name, None))
 
 
-def to_iso_datetime(epoch_millis: int | str | None) -> str | None:
-    """Convert epoch milliseconds to a UTC ISO-8601 string, or None."""
-    if epoch_millis in (None, ""):
-        return None
+def __get_description(service: ISessionPrx, uuid: str) -> str:
+    """Return the description of a session, or an empty string."""
     try:
-        dt = datetime.fromtimestamp(int(epoch_millis) / 1000.0, tz=timezone.utc)
-    except (TypeError, ValueError, OSError, OverflowError):
-        return None
-    return dt.isoformat()
+        return str(__unwrap(service.getInput(uuid, DESCRIPTION_KEY))) or ""
+    except Exception:
+        return ""
+
+
+def __set_description(service: ISessionPrx, uuid: str, description: str) -> None:
+    """Set the description of a session, or remove it if empty."""
+    from omero.rtypes import rstring
+    # A null value removes the key.
+    service.setInput(uuid, DESCRIPTION_KEY, rstring(description) if description else None)
+
+
+def get_session_service(conn: BlitzGateway) -> ISessionPrx:
+    """Return the ISession service for the given BlitzGateway."""
+    return conn.c.sf.getSessionService()
+
+
+def get_session_uuid(session: SessionI) -> str:
+    """Return the UUID of a session, unwrapping rtypes."""
+    return str(__attr(session, "uuid"))
+
+
+def get_session_id(session: SessionI) -> str:
+    """Return the numeric ID of a session, unwrapping rtypes."""
+    return str(__attr(session, "id"))
+
+
+def is_current_session(session: SessionI, client: BaseClient) -> bool:
+    """Return True if the given session is the current session of the given client."""
+    return get_session_uuid(session) == client.getSessionId()
+
+
+def get_session_description(service: ISessionPrx, session: SessionI) -> str:
+    """Return the session description, or an empty string."""
+    return __get_description(service, get_session_uuid(session))
+
+
+def set_session_description(service: ISessionPrx, session: SessionI, description: str) -> str:
+    """Return the session description, or an empty string."""
+    __set_description(service, get_session_uuid(session), description)
 
 
 def clean_description(description: Any) -> str:
@@ -42,45 +80,38 @@ def clean_description(description: Any) -> str:
     return description
 
 
-def minutes_to_millis(value: Any) -> int:
-    """Convert an optional number of minutes to milliseconds (0 = server default)."""
-    if value in (None, ""):
-        return 0
-    try:
-        minutes = float(value)
-    except (TypeError, ValueError):
-        raise ValueError("Timeouts must be numbers of minutes")
-    if isinstance(value, bool) or minutes < 0 or minutes != minutes or minutes > 525600:
-        raise ValueError("Timeouts must be between 0 and 525600 minutes")
-    return int(minutes * 60000)
-
-
-def timeout_update_millis(value: Any) -> int | None:
+def set_session_timeouts(client: BaseClient, session: SessionI, time_to_live: int | None, time_to_idle: int | None) -> None:
     """
-    Like minutes_to_millis, but None means "leave unchanged" and 0 is refused.
-    Non-admin users cannot disable a timeout on an existing session.
+    Update the timeToLive and/or timeToIdle of an open session.
+    time_to_live and time_to_idle are in milliseconds, or None to leave unchanged.
     """
-    if value in (None, ""):
-        return None
-    millis = minutes_to_millis(value)
-    if millis <= 0:
-        raise ValueError("A timeout must be greater than 0 minutes")
-    return millis
+    from omero.cmd import UpdateSessionTimeoutRequest
+    from omero.rtypes import rlong
+
+    request = UpdateSessionTimeoutRequest()
+    if time_to_live is not None:
+        request.timeToLive = rlong(time_to_live)
+    if time_to_idle is not None:
+        request.timeToIdle = rlong(time_to_idle)
+    request.session = get_session_uuid(session)
+    # Raises omero.CmdError if the server answers with an error.
+    client.submit(request)
+    del request
 
 
 def session_to_row(session: SessionI, current_uuid: str, description: str = "") -> dict[str, Any]:
     """Describe a session for the client. The UUID is deliberately omitted."""
-    started = attr(session, "started")
+    started = __attr(session, "started")
     return {
-        "id": attr(session, "id"),
-        "timeToLive": attr(session, "timeToLive"),
-        "timeToIdle": attr(session, "timeToIdle"),
+        "id": __attr(session, "id"),
+        "timeToLive": __attr(session, "timeToLive"),
+        "timeToIdle": __attr(session, "timeToIdle"),
         "description": description or "",
-        "userAgent": attr(session, "userAgent"),
-        "userIP": attr(session, "userIP"),
+        "userAgent": __attr(session, "userAgent"),
+        "userIP": __attr(session, "userIP"),
         "started": started,
         "startedIso": to_iso_datetime(started),
-        "current": attr(session, "uuid") == current_uuid,
+        "current": __attr(session, "uuid") == current_uuid,
     }
 
 
@@ -92,6 +123,6 @@ def sort_rows(rows: list[dict]) -> list[dict[str, Any]]:
 def find_session(sessions: list[SessionI], session_id: int) -> SessionI | None:
     """Return the session with the given numeric id, or None."""
     for session in sessions:
-        if attr(session, "id") == session_id:
+        if __attr(session, "id") == session_id:
             return session
     return None

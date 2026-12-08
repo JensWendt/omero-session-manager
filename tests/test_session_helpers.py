@@ -6,11 +6,10 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+from session_manager.time_helpers import minutes_to_millis, timeout_update_millis
 from session_manager.session_helpers import (
     clean_description,
     find_session,
-    minutes_to_millis,
-    timeout_update_millis,
     session_to_row,
     sort_rows,
     to_iso_datetime,
