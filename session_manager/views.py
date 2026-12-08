@@ -7,20 +7,22 @@ from django.views.decorators.http import require_GET, require_POST
 from omeroweb.decorators import login_required
 
 from omero.gateway import BlitzGateway, ExperimenterWrapper
-from omero.api import ISessionPrx
 
 from typing import Any, Callable
 
+from .time_helpers import minutes_to_millis, timeout_update_millis
 from .session_helpers import (
-    DESCRIPTION_KEY,
-    attr,
+    get_session_service,
+    get_session_uuid,
+    get_session_id,
+    is_current_session,
+    get_session_description,
+    set_session_description,
     clean_description,
-    minutes_to_millis,
-    timeout_update_millis,
-    unwrap,
+    set_session_timeouts,
     find_session,
     session_to_row,
-    sort_rows,
+    sort_rows
 )
 
 
@@ -34,7 +36,7 @@ def _json(payload: dict[str, Any], status: int = 200) -> JsonResponse:
     return response
 
 
-def _body(request: HttpRequest) ->  dict[str, Any]:
+def _body(request: HttpRequest) -> dict[str, Any]:
     try:
         data = json.loads(request.body or b"{}")
     except ValueError:
@@ -42,26 +44,6 @@ def _body(request: HttpRequest) ->  dict[str, Any]:
     if not isinstance(data, dict):
         raise BadRequest("Invalid JSON body")
     return data
-
-
-def _service(conn: BlitzGateway) -> ISessionPrx:
-    return conn.c.sf.getSessionService()
-
-
-def _get_description(service: ISessionPrx, uuid: str) -> str:
-    try:
-        return str(unwrap(service.getInput(uuid, DESCRIPTION_KEY))) or ""
-    except Exception:
-        return ""
-
-
-def _set_description(service: ISessionPrx, uuid: str, description: str) -> None:
-    from omero.rtypes import rstring
-
-    # A null value removes the key.
-    service.setInput(
-        uuid, DESCRIPTION_KEY, rstring(description) if description else None
-    )
 
 
 CMD_ERRORS = {
@@ -109,9 +91,9 @@ def index(request: HttpRequest, conn: BlitzGateway, **kwargs) -> HttpResponse:
 @_guard
 def api_sessions_list(request: HttpRequest, conn: BlitzGateway, **kwargs) -> JsonResponse:
     current_uuid = conn.c.getSessionId()
-    service = _service(conn)
+    service = get_session_service(conn)
     rows = [
-        session_to_row(s, current_uuid, _get_description(service, attr(s, "uuid")))
+        session_to_row(s, current_uuid, get_session_description(service, s))
         for s in service.getMyOpenSessions()
     ]
     return _json({"ok": True, "sessions": sort_rows(rows)})
@@ -122,10 +104,10 @@ def api_sessions_list(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Jso
 @_guard
 def api_session_uuid(request: HttpRequest, session_id: str | int, conn: BlitzGateway, **kwargs) -> JsonResponse:
     """Return one session UUID, only when explicitly requested."""
-    session = find_session(_service(conn).getMyOpenSessions(), int(session_id))
+    session = find_session(get_session_service(conn).getMyOpenSessions(), int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
-    return _json({"ok": True, "uuid": attr(session, "uuid")})
+    return _json({"ok": True, "uuid": get_session_uuid(session)})
 
 
 @login_required()
@@ -138,11 +120,11 @@ def api_session_description(request: HttpRequest, session_id: str | int, conn: B
     except ValueError as exc:
         raise BadRequest(str(exc))
 
-    service = _service(conn)
+    service = get_session_service(conn)
     session = find_session(service.getMyOpenSessions(), int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
-    _set_description(service, attr(session, "uuid"), description)
+    set_session_description(service, session, description)
     return _json({"ok": True, "id": int(session_id), "description": description})
 
 
@@ -151,9 +133,6 @@ def api_session_description(request: HttpRequest, session_id: str | int, conn: B
 @_guard
 def api_session_timeouts(request: HttpRequest, session_id: str | int, conn: BlitzGateway, **kwargs) -> JsonResponse:
     """Change timeToLive and/or timeToIdle of an open session."""
-    from omero.cmd import UpdateSessionTimeoutRequest
-    from omero.rtypes import rlong
-
     data = _body(request)
     try:
         time_to_live = timeout_update_millis(data.get("timeToLiveMinutes"))
@@ -163,18 +142,11 @@ def api_session_timeouts(request: HttpRequest, session_id: str | int, conn: Blit
     if time_to_live is None and time_to_idle is None:
         raise BadRequest("Provide timeToLiveMinutes and/or timeToIdleMinutes")
 
-    session = find_session(_service(conn).getMyOpenSessions(), int(session_id))
+    session = find_session(get_session_service(conn).getMyOpenSessions(), int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
 
-    request_cmd = UpdateSessionTimeoutRequest()
-    request_cmd.session = attr(session, "uuid")
-    if time_to_live is not None:
-        request_cmd.timeToLive = rlong(time_to_live)
-    if time_to_idle is not None:
-        request_cmd.timeToIdle = rlong(time_to_idle)
-    # Raises omero.CmdError if the server answers with an error.
-    conn.c.submit(request_cmd)
+    set_session_timeouts(conn.c, session, time_to_live, time_to_idle)
     return _json({"ok": True, "id": int(session_id)})
 
 
@@ -191,7 +163,7 @@ def api_session_create(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Js
     except ValueError as exc:
         raise BadRequest(str(exc))
 
-    service = _service(conn)
+    service = get_session_service(conn)
     group = conn.getEventContext().groupName
     # createUserSession needs the "has password" flag. setSecurityPassword
     # accepts the UUID of a live session as credentials, so no password is needed.
@@ -199,9 +171,9 @@ def api_session_create(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Js
     # 0 lets the server apply its default timeouts.
     session = service.createUserSession(time_to_live, time_to_idle, group)
     if description:
-        _set_description(service, attr(session, "uuid"), description)
+        set_session_description(service, session, description)
     return _json(
-        {"ok": True, "id": attr(session, "id"), "description": description}
+        {"ok": True, "id": get_session_id(session), "description": description}
     )
 
 
@@ -212,12 +184,11 @@ def api_sessions_delete(request: HttpRequest, conn: BlitzGateway, **kwargs) -> J
     """Close one or more sessions, except the current one."""
     ids = _body(request).get("ids")
     if not isinstance(ids, list) or not ids or not all(
-        isinstance(i, int) and not isinstance(i, bool) for i in ids
+            isinstance(i, int) and not isinstance(i, bool) for i in ids
     ):
         raise BadRequest("'ids' must be a non-empty list of session ids")
 
-    service: ISessionPrx = _service(conn)
-    current_uuid: str = conn.c.getSessionId()
+    service = get_session_service(conn)
     sessions = list(service.getMyOpenSessions())
 
     closed, errors = [], []
@@ -225,7 +196,7 @@ def api_sessions_delete(request: HttpRequest, conn: BlitzGateway, **kwargs) -> J
         session = find_session(sessions, session_id)
         if session is None:
             errors.append({"id": session_id, "error": "Session not found"})
-        elif attr(session, "uuid") == current_uuid:
+        elif is_current_session(session, conn.c):
             errors.append({"id": session_id, "error": "Cannot remove the current session"})
         else:
             try:
