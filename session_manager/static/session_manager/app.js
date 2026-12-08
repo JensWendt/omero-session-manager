@@ -18,6 +18,22 @@ function setStatus(message, isError) {
     el.className = "status " + (isError ? "error" : "ok");
 }
 
+// An expired session makes OMERO redirect API calls to the login page (HTML, status 200).
+// The redirect target is the login URL, so reuse it and ask it to return to this page.
+function parseJson(rsp) {
+    const type = rsp.headers.get("Content-Type") || "";
+    if (type.includes("application/json")) {
+        return rsp.json();
+    }
+    if (rsp.redirected || rsp.status === 401 || rsp.status === 403) {
+        const login = rsp.redirected ? new URL(rsp.url) : new URL("/webclient/login/", window.location.origin);
+        login.search = "?url=" + encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.assign(login.href);
+        return new Promise(() => {}); // page is navigating away
+    }
+    throw new Error(`Unexpected response (HTTP ${rsp.status})`);
+}
+
 function post(url, payload) {
     return fetch(url, {
         method: "POST",
@@ -27,7 +43,7 @@ function post(url, payload) {
             "Content-Type": "application/json"
         },
         body: JSON.stringify(payload || {})
-    }).then((rsp) => rsp.json());
+    }).then(parseJson);
 }
 
 function el(tag, props, children) {
@@ -210,7 +226,7 @@ function updateRemoveButton() {
 
 function loadSessions() {
     return fetch("api/sessions/", { credentials: "same-origin" })
-        .then((rsp) => rsp.json())
+        .then(parseJson)
         .then((data) => {
             if (!data.ok) {
                 throw new Error(data.error || "Could not load sessions");
