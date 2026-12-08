@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
@@ -22,12 +23,15 @@ class RType:
 
 
 class FakeSession:
-    def __init__(self, id, uuid, message=None, started=0):
+    def __init__(self, id, uuid, message=None, started=0, group="mygroup"):
         self.id = RType(id)
         self.uuid = RType(uuid)
         self.message = RType(message) if message is not None else None
         self.started = RType(started)
         self.userAgent = RType("OMERO.web")
+        self.details = SimpleNamespace(
+            group = SimpleNamespace(name=RType(group))
+        )
 
 
 class SessionHelpersTest(unittest.TestCase):
@@ -39,6 +43,7 @@ class SessionHelpersTest(unittest.TestCase):
         row = session_to_row(FakeSession(1, "secret-uuid"), "other", "my description")
         self.assertNotIn("secret-uuid", repr(row))
         self.assertEqual(row["description"], "my description")
+        self.assertEqual(row["group"], "mygroup")
         self.assertFalse(row["current"])
 
     def test_row_current_and_undescribed(self):

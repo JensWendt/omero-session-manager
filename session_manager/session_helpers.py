@@ -48,6 +48,17 @@ def get_session_uuid(session: SessionI) -> str:
     return str(__attr(session, "uuid"))
 
 
+def get_session_group(session: SessionI) -> str:
+    """Return the group name of a session, unwrapping rtypes."""
+    details = __attr(session, "details")
+    if details is None:
+        return ""
+    group = __attr(details, "group")
+    if group is None:
+        return ""
+    return str(__attr(group, "name"))
+
+
 def get_session_id(session: SessionI) -> str:
     """Return the numeric ID of a session, unwrapping rtypes."""
     return str(__attr(session, "id"))
@@ -104,6 +115,7 @@ def session_to_row(session: SessionI, current_uuid: str, description: str = "") 
     started = __attr(session, "started")
     return {
         "id": __attr(session, "id"),
+        "group": get_session_group(session),
         "timeToLive": __attr(session, "timeToLive"),
         "timeToIdle": __attr(session, "timeToIdle"),
         "description": description or "",
