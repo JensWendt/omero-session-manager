@@ -108,7 +108,6 @@ def session_to_row(session: SessionI, current_uuid: str, description: str = "") 
         "timeToIdle": __attr(session, "timeToIdle"),
         "description": description or "",
         "userAgent": __attr(session, "userAgent"),
-        "userIP": __attr(session, "userIP"),
         "started": started,
         "startedIso": to_iso_datetime(started),
         "current": __attr(session, "uuid") == current_uuid,

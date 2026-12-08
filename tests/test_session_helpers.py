@@ -28,7 +28,6 @@ class FakeSession:
         self.message = RType(message) if message is not None else None
         self.started = RType(started)
         self.userAgent = RType("OMERO.web")
-        self.userIP = RType("127.0.0.1")
 
 
 class SessionHelpersTest(unittest.TestCase):

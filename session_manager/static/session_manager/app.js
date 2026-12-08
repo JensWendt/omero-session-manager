@@ -194,7 +194,7 @@ function renderRows(rows) {
             el("td", { textContent: row.startedIso || "n/a" }),
             timeoutCell(row, "timeToLive", "timeToLiveMinutes"),
             timeoutCell(row, "timeToIdle", "timeToIdleMinutes"),
-            el("td", { textContent: row.userAgent || row.userIP || "n/a" })
+            el("td", { textContent: row.userAgent || "n/a" })
         ]);
     }));
 }
