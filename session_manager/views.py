@@ -111,7 +111,7 @@ def api_sessions_list(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Jso
     current_uuid = conn.c.getSessionId()
     service = _service(conn)
     rows = [
-        session_to_row(s, current_uuid, _get_description(service, attr(s, "uuid")))
+        session_to_row(s, current_uuid, _get_description(service, str(attr(s, "uuid"))))
         for s in service.getMyOpenSessions()
     ]
     return _json({"ok": True, "sessions": sort_rows(rows)})
@@ -142,7 +142,7 @@ def api_session_description(request: HttpRequest, session_id: str | int, conn: B
     session = find_session(service.getMyOpenSessions(), int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
-    _set_description(service, attr(session, "uuid"), description)
+    _set_description(service, str(attr(session, "uuid")), description)
     return _json({"ok": True, "id": int(session_id), "description": description})
 
 
@@ -199,7 +199,7 @@ def api_session_create(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Js
     # 0 lets the server apply its default timeouts.
     session = service.createUserSession(time_to_live, time_to_idle, group)
     if description:
-        _set_description(service, attr(session, "uuid"), description)
+        _set_description(service, str(attr(session, "uuid")), description)
     return _json(
         {"ok": True, "id": attr(session, "id"), "description": description}
     )
