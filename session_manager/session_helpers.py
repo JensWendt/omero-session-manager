@@ -1,5 +1,4 @@
 from omero.clients import BaseClient
-from omero.gateway import BlitzGateway, ExperimenterWrapper
 from omero.api import ISessionPrx
 from omero.model import SessionI
 
@@ -38,9 +37,9 @@ def __set_description(service: ISessionPrx, uuid: str, description: str) -> None
     service.setInput(uuid, DESCRIPTION_KEY, rstring(description) if description else None)
 
 
-def get_session_service(conn: BlitzGateway) -> ISessionPrx:
+def get_session_service(client: BaseClient) -> ISessionPrx:
     """Return the ISession service for the given BlitzGateway."""
-    return conn.c.sf.getSessionService()
+    return client.sf.getSessionService()
 
 
 def get_session_uuid(session: SessionI) -> str:

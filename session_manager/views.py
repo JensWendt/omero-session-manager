@@ -90,7 +90,7 @@ def index(request: HttpRequest, conn: BlitzGateway, **kwargs) -> HttpResponse:
 @_guard
 def api_sessions_list(request: HttpRequest, conn: BlitzGateway, **kwargs) -> JsonResponse:
     current_uuid = conn.c.getSessionId()
-    service = get_session_service(conn)
+    service = get_session_service(conn.c)
     rows = [
         session_to_row(s, current_uuid, get_session_description(service, s))
         for s in service.getMyOpenSessions()
@@ -103,7 +103,7 @@ def api_sessions_list(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Jso
 @_guard
 def api_session_uuid(request: HttpRequest, session_id: str | int, conn: BlitzGateway, **kwargs) -> JsonResponse:
     """Return one session UUID, only when explicitly requested."""
-    session = find_session(get_session_service(conn).getMyOpenSessions(), int(session_id))
+    session = find_session(get_session_service(conn.c).getMyOpenSessions(), int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
     return _json({"ok": True, "uuid": get_session_uuid(session)})
@@ -119,7 +119,7 @@ def api_session_description(request: HttpRequest, session_id: str | int, conn: B
     except ValueError as exc:
         raise BadRequest(str(exc))
 
-    service = get_session_service(conn)
+    service = get_session_service(conn.c)
     session = find_session(service.getMyOpenSessions(), int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
@@ -141,7 +141,7 @@ def api_session_timeouts(request: HttpRequest, session_id: str | int, conn: Blit
     if time_to_live is None and time_to_idle is None:
         raise BadRequest("Provide timeToLiveMinutes and/or timeToIdleMinutes")
 
-    session = find_session(get_session_service(conn).getMyOpenSessions(), int(session_id))
+    session = find_session(get_session_service(conn.c).getMyOpenSessions(), int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
 
@@ -162,7 +162,7 @@ def api_session_create(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Js
     except ValueError as exc:
         raise BadRequest(str(exc))
 
-    service = get_session_service(conn)
+    service = get_session_service(conn.c)
     group = conn.getEventContext().groupName
     # createUserSession needs the "has password" flag. setSecurityPassword
     # accepts the UUID of a live session as credentials, so no password is needed.
@@ -187,7 +187,7 @@ def api_sessions_delete(request: HttpRequest, conn: BlitzGateway, **kwargs) -> J
     ):
         raise BadRequest("'ids' must be a non-empty list of session ids")
 
-    service = get_session_service(conn)
+    service = get_session_service(conn.c)
     sessions = list(service.getMyOpenSessions())
 
     closed, errors = [], []
