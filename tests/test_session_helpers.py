@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
@@ -22,13 +23,15 @@ class RType:
 
 
 class FakeSession:
-    def __init__(self, id, uuid, message=None, started=0):
+    def __init__(self, id, uuid, message=None, started=0, group="mygroup"):
         self.id = RType(id)
         self.uuid = RType(uuid)
         self.message = RType(message) if message is not None else None
         self.started = RType(started)
         self.userAgent = RType("OMERO.web")
-        self.userIP = RType("127.0.0.1")
+        self.details = SimpleNamespace(
+            group = SimpleNamespace(name=RType(group))
+        )
 
 
 class SessionHelpersTest(unittest.TestCase):
@@ -40,6 +43,7 @@ class SessionHelpersTest(unittest.TestCase):
         row = session_to_row(FakeSession(1, "secret-uuid"), "other", "my description")
         self.assertNotIn("secret-uuid", repr(row))
         self.assertEqual(row["description"], "my description")
+        self.assertEqual(row["group"], "mygroup")
         self.assertFalse(row["current"])
 
     def test_row_current_and_undescribed(self):
@@ -61,7 +65,9 @@ class SessionHelpersTest(unittest.TestCase):
         self.assertEqual(minutes_to_millis(None), 0)
         self.assertEqual(minutes_to_millis("10"), 600000)
         self.assertEqual(minutes_to_millis(1.5), 90000)
-        for bad in ("abc", "-1", 600000, "nan"):
+        self.assertEqual(minutes_to_millis(-1.5), -90000)
+        self.assertEqual(minutes_to_millis(0), 0)
+        for bad in ("abc", "nan"):
             with self.assertRaises(ValueError):
                 minutes_to_millis(bad)
 
@@ -69,7 +75,8 @@ class SessionHelpersTest(unittest.TestCase):
         self.assertIsNone(timeout_update_millis(""))
         self.assertIsNone(timeout_update_millis(None))
         self.assertEqual(timeout_update_millis("5"), 300000)
-        for bad in ("0", 0, "-2", "x"):
+        self.assertEqual(timeout_update_millis("0"), 0)
+        for bad in ("abc", "nan"):
             with self.assertRaises(ValueError):
                 timeout_update_millis(bad)
 

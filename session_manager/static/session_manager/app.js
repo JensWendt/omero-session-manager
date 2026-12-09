@@ -196,7 +196,7 @@ function renderRows(rows) {
     selectAll.checked = false;
     updateRemoveButton();
     if (!rows.length) {
-        bodyEl.replaceChildren(el("tr", {}, [el("td", { colSpan: 7, textContent: "No open sessions." })]));
+        bodyEl.replaceChildren(el("tr", {}, [el("td", { colSpan: 8, textContent: "No open sessions." })]));
         return;
     }
     bodyEl.replaceChildren(...rows.map((row) => {
@@ -207,10 +207,11 @@ function renderRows(rows) {
             el("td", {}, [checkbox]),
             descriptionCell(row),
             uuidCell(row),
+            el("td", { textContent: row.group || "unknown", title: row.group ? "" : "The group could not be determined for this session" }),
             el("td", { textContent: row.startedIso || "n/a" }),
             timeoutCell(row, "timeToLive", "timeToLiveMinutes"),
             timeoutCell(row, "timeToIdle", "timeToIdleMinutes"),
-            el("td", { textContent: row.userAgent || row.userIP || "n/a" })
+            el("td", { textContent: row.userAgent || "n/a" })
         ]);
     }));
 }
