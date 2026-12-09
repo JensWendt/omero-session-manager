@@ -18,9 +18,15 @@
             <p id="welcome"></p>
 
             <div class="toolbar">
-                <button id="create" type="button">New session</button>
-                <button id="remove-selected" type="button" disabled>Remove selected</button>
-                <button id="refresh" type="button">Refresh</button>
+                <div>
+                    <button id="create" type="button">New session</button>
+                    <button id="remove-selected" type="button" disabled>Remove selected</button>
+                    <button id="refresh" type="button">Refresh</button>
+                </div>
+                <p class="sync-disclaimer">
+                    <strong>ATTENTION:</strong> '<em>Time to live</em>' and '<em>Idle timeout</em>' are displayed correctly after the first server-side session cache synchronization.
+                    This should happen every 2 minutes with default OMERO settings. Please refresh after that initial waiting period to see the correct values.
+                </p>
             </div>
             <div id="status" class="status" role="status"></div>
 
