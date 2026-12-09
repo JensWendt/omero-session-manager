@@ -119,14 +119,6 @@ def get_session_service(client: BaseClient) -> ISessionPrx:
     return client.sf.getSessionService()
 
 
-def list_sessions(client: BaseClient) -> list[Session]:
-    """Return a list of Session objects for the current client."""
-    if client is None:
-        return []
-    service = get_session_service(client)
-    return [Session(s) for s in service.getMyOpenSessions()]
-
-
 def sort_sessions(sessions: list[Session], key: str = "started", descending: bool = True) -> list[Session]:
     """Sort a list of Session objects by the given attribute."""
     return sorted(sessions, key=lambda s: getattr(s, key), reverse=descending)
@@ -142,6 +134,29 @@ def clean_description(description: Any) -> str:
             "Description is too long (max %d characters)" % MAX_DESCRIPTION_LENGTH
         )
     return description
+
+
+class SessionManager:
+    """A simple wrapper around the session service to make it easier to work with."""
+
+    def __init__(self, client: BaseClient):
+        self.client: BaseClient = client
+        self.session_service: ISessionPrx = get_session_service(client)
+
+    @property
+    def sessions(self) -> list[Session]:
+        """Return a list of Session objects for the current client."""
+        return [Session(s) for s in self.session_service.getMyOpenSessions()]
+
+    def create_session(self, time_to_live: int = 0, time_to_idle: int = 0, group: str | None = None, description: str | None = None) -> Session:
+        """Create a new session for the current client, optionally with timeouts, group, and description."""
+        # The server accepts the UUID of a live session as credentials, so no password is needed.
+        self.client.sf.setSecurityPassword(self.client.getSessionId())
+        # 0 lets the server apply its default timeouts.
+        session = Session(self.session_service.createUserSession(time_to_live, time_to_idle, group))
+        if description:
+            session.set_description(self.session_service, description)
+        return session
 
 
 def find_session(sessions: list[Session], session_id: int) -> Session | None:

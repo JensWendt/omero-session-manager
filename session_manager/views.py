@@ -13,8 +13,7 @@ from typing import Any, Callable
 from .time_helpers import minutes_to_millis, timeout_update_millis
 from .session_helpers import (
     Session,
-    get_session_service,
-    list_sessions,
+    SessionManager,
     sort_sessions,
     clean_description,
     find_session,
@@ -84,7 +83,9 @@ def index(request: HttpRequest, conn: BlitzGateway, **kwargs) -> HttpResponse:
 @require_GET
 @_guard
 def api_sessions_list(request: HttpRequest, conn: BlitzGateway, **kwargs) -> JsonResponse:
-    sessions = list_sessions(conn.c)
+    """Return a list of open sessions for the current user."""
+    session_manager = SessionManager(conn.c)
+    sessions = session_manager.sessions
     sessions = sort_sessions(sessions, key="started", descending=True)
     rows = [s.to_row(conn.c) for s in sessions]
     return _json({"ok": True, "sessions": rows})
@@ -95,7 +96,8 @@ def api_sessions_list(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Jso
 @_guard
 def api_session_uuid(request: HttpRequest, session_id: str | int, conn: BlitzGateway, **kwargs) -> JsonResponse:
     """Return one session UUID, only when explicitly requested."""
-    session = find_session(list_sessions(conn.c), int(session_id))
+    session_manager = SessionManager(conn.c)
+    session = find_session(session_manager.sessions, int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
     return _json({"ok": True, "uuid": session.uuid})
@@ -111,11 +113,11 @@ def api_session_description(request: HttpRequest, session_id: str | int, conn: B
     except ValueError as exc:
         raise BadRequest(str(exc))
 
-    service = get_session_service(conn.c)
-    session = find_session(list_sessions(conn.c), int(session_id))
+    session_manager = SessionManager(conn.c)
+    session = find_session(session_manager.sessions, int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
-    session.set_description(service, description)
+    session.set_description(session_manager.session_service, description)
     return _json({"ok": True, "id": int(session_id), "description": description})
 
 
@@ -133,11 +135,12 @@ def api_session_timeouts(request: HttpRequest, session_id: str | int, conn: Blit
     if time_to_live is None and time_to_idle is None:
         raise BadRequest("Provide timeToLiveMinutes and/or timeToIdleMinutes")
 
-    session = find_session(list_sessions(conn.c), int(session_id))
+    session_manager = SessionManager(conn.c)
+    session = find_session(session_manager.sessions, int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
 
-    session.set_timeouts(conn.c, time_to_live, time_to_idle)
+    session.set_timeouts(session_manager.client, time_to_live, time_to_idle)
     return _json({"ok": True, "id": int(session_id)})
 
 
@@ -154,15 +157,13 @@ def api_session_create(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Js
     except ValueError as exc:
         raise BadRequest(str(exc))
 
-    service = get_session_service(conn.c)
+    session_manager = SessionManager(conn.c)
     group = conn.getEventContext().groupName
     # createUserSession needs the "has password" flag. setSecurityPassword
     # accepts the UUID of a live session as credentials, so no password is needed.
     conn.c.sf.setSecurityPassword(conn.c.getSessionId())
     # 0 lets the server apply its default timeouts.
-    session = Session(service.createUserSession(time_to_live, time_to_idle, group))
-    if description:
-        session.set_description(service, description)
+    session = session_manager.create_session(time_to_live, time_to_idle, group, description)
     return _json({"ok": True, "id": session.id, "description": description})
 
 
@@ -177,8 +178,8 @@ def api_sessions_delete(request: HttpRequest, conn: BlitzGateway, **kwargs) -> J
     ):
         raise BadRequest("'ids' must be a non-empty list of session ids")
 
-    service = get_session_service(conn.c)
-    sessions = list_sessions(conn.c)
+    session_manager = SessionManager(conn.c)
+    sessions = session_manager.sessions
 
     closed, errors = [], []
     for session_id in ids:
@@ -189,7 +190,7 @@ def api_sessions_delete(request: HttpRequest, conn: BlitzGateway, **kwargs) -> J
             errors.append({"id": session_id, "error": "Cannot remove the current session"})
         else:
             try:
-                service.closeSession(session)
+                session_manager.session_service.closeSession(session)
                 closed.append(session_id)
             except Exception as exc:
                 errors.append({"id": session_id, "error": _error_text(exc)})
