@@ -1,16 +1,4 @@
-from datetime import datetime, timezone
 from typing import Any
-
-
-def to_iso_datetime(epoch_millis: int | str | None) -> str | None:
-    """Convert epoch milliseconds to a UTC ISO-8601 string, or None."""
-    if epoch_millis in (None, ""):
-        return None
-    try:
-        dt = datetime.fromtimestamp(int(epoch_millis) / 1000.0, tz=timezone.utc)
-    except (TypeError, ValueError, OSError, OverflowError):
-        return None
-    return dt.isoformat()
 
 
 def minutes_to_millis(value: Any) -> int:

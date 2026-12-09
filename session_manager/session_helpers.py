@@ -7,8 +7,6 @@ from omero.rtypes import rlong, rstring
 
 from typing import Any
 
-from .time_helpers import to_iso_datetime
-
 MAX_DESCRIPTION_LENGTH = 100
 
 
@@ -114,7 +112,6 @@ class Session:
             "description": self.get_description(get_session_service(client)),
             "userAgent": self.user_agent,
             "started": started,
-            "startedIso": to_iso_datetime(started),
             "current": self.is_current(client),
         }
 

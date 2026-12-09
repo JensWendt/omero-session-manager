@@ -7,7 +7,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from session_manager.time_helpers import minutes_to_millis, timeout_update_millis, to_iso_datetime
+from session_manager.time_helpers import minutes_to_millis, timeout_update_millis
 from session_manager.session_helpers import Session, SessionManager, clean_description, sort_sessions
 
 
@@ -53,10 +53,6 @@ class FakeSession:
 
 
 class SessionHelpersTest(unittest.TestCase):
-    def test_to_iso_datetime(self):
-        self.assertEqual(to_iso_datetime(1000), "1970-01-01T00:00:01+00:00")
-        self.assertIsNone(to_iso_datetime(None))
-
     def test_row_hides_uuid_and_shows_description(self):
         client = FakeClient(description="my description")
         row = Session(FakeSession(1, "secret-uuid")).to_row(client)
