@@ -165,7 +165,7 @@ function confirmImmediateExpiry(row) {
     document.getElementById("ttl-warning-text").textContent =
         `This session started ${elapsed} ago. The new time to live is shorter than that, ` +
         "so the session will be closed immediately" +
-        (row.current ? " and you will be logged out of the current session." : ".");
+        (row.current ? " and you will be logged out of the current Session Manager." : ".");
     return new Promise((resolve) => {
         const confirmBtn = document.getElementById("ttl-warning-confirm");
         const cancelBtn = document.getElementById("ttl-warning-cancel");
