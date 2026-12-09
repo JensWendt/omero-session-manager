@@ -8,12 +8,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from session_manager.time_helpers import minutes_to_millis, timeout_update_millis, to_iso_datetime
-from session_manager.session_helpers import (
-    Session,
-    SessionManager,
-    clean_description,
-    sort_sessions,
-)
+from session_manager.session_helpers import Session, SessionManager, clean_description, sort_sessions
 
 
 class RType:

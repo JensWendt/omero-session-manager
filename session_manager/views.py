@@ -11,11 +11,7 @@ from omero.gateway import BlitzGateway, ExperimenterWrapper
 from typing import Any, Callable
 
 from .time_helpers import minutes_to_millis, timeout_update_millis
-from .session_helpers import (
-    SessionManager,
-    sort_sessions,
-    clean_description,
-)
+from .session_helpers import SessionManager, sort_sessions, clean_description
 
 
 class BadRequest(Exception):
