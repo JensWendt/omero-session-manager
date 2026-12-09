@@ -9,10 +9,10 @@ if PROJECT_ROOT not in sys.path:
 
 from session_manager.time_helpers import minutes_to_millis, timeout_update_millis
 from session_manager.session_helpers import (
+    Session,
     clean_description,
     find_session,
-    session_to_row,
-    sort_rows,
+    sort_sessions,
     to_iso_datetime,
 )
 
@@ -22,12 +22,32 @@ class RType:
         self.val = val
 
 
+class FakeService:
+    def __init__(self, description=None):
+        self._inputs = {Session.DESCRIPTION_KEY: RType(description)} if description else {}
+
+    def getInput(self, uuid, key):
+        return self._inputs.get(key)  # a missing key gives None
+
+
+class FakeClient:
+    def __init__(self, session_uuid="current", description=None):
+        self._uuid = session_uuid
+        service = FakeService(description)
+        self.sf = SimpleNamespace(getSessionService=lambda: service)
+
+    def getSessionId(self):
+        return self._uuid
+
+
 class FakeSession:
     def __init__(self, id, uuid, message=None, started=0, group="mygroup"):
         self.id = RType(id)
         self.uuid = RType(uuid)
         self.message = RType(message) if message is not None else None
         self.started = RType(started)
+        self.timeToLive = RType(0)
+        self.timeToIdle = RType(600)
         self.userAgent = RType("OMERO.web")
         self.details = SimpleNamespace(
             group = SimpleNamespace(name=RType(group))
@@ -40,23 +60,24 @@ class SessionHelpersTest(unittest.TestCase):
         self.assertIsNone(to_iso_datetime(None))
 
     def test_row_hides_uuid_and_shows_description(self):
-        row = session_to_row(FakeSession(1, "secret-uuid"), "other", "my description")
+        client = FakeClient(description="my description")
+        row = Session(FakeSession(1, "secret-uuid")).to_row(client)
         self.assertNotIn("secret-uuid", repr(row))
         self.assertEqual(row["description"], "my description")
         self.assertEqual(row["group"], "mygroup")
         self.assertFalse(row["current"])
 
     def test_row_current_and_undescribed(self):
-        row = session_to_row(FakeSession(1, "abc"), "abc")
+        row = Session(FakeSession(1, "abc")).to_row(FakeClient("abc"))
         self.assertTrue(row["current"])
         self.assertEqual(row["description"], "")
 
-    def test_sort_rows(self):
-        rows = [{"id": 1, "started": 1}, {"id": 2, "started": 3}, {"id": 3, "started": 2}]
-        self.assertEqual([r["id"] for r in sort_rows(rows)], [2, 3, 1])
+    def test_sort(self):
+        sessions = [Session(FakeSession(i, "x", started=s)) for i, s in [(1, 1000), (2, 2000), (3, 1500)]]
+        self.assertEqual([s.id for s in sort_sessions(sessions)], [2, 3, 1])
 
     def test_find_session(self):
-        sessions = [FakeSession(1, "a"), FakeSession(2, "b")]
+        sessions = [Session(FakeSession(1, "a")), Session(FakeSession(2, "b"))]
         self.assertIs(find_session(sessions, 2), sessions[1])
         self.assertIsNone(find_session(sessions, 3))
 
