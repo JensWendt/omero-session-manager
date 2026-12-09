@@ -7,13 +7,12 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from session_manager.time_helpers import minutes_to_millis, timeout_update_millis
+from session_manager.time_helpers import minutes_to_millis, timeout_update_millis, to_iso_datetime
 from session_manager.session_helpers import (
     Session,
+    SessionManager,
     clean_description,
-    find_session,
     sort_sessions,
-    to_iso_datetime,
 )
 
 
@@ -23,17 +22,21 @@ class RType:
 
 
 class FakeService:
-    def __init__(self, description=None):
+    def __init__(self, description=None, sessions=()):
         self._inputs = {Session.DESCRIPTION_KEY: RType(description)} if description else {}
+        self._sessions = list(sessions)
 
     def getInput(self, uuid, key):
-        return self._inputs.get(key)  # a missing key gives None
+        return self._inputs.get(key)
+
+    def getMyOpenSessions(self):
+        return self._sessions
 
 
 class FakeClient:
-    def __init__(self, session_uuid="current", description=None):
+    def __init__(self, session_uuid="current", description=None, sessions=()):
         self._uuid = session_uuid
-        service = FakeService(description)
+        service = FakeService(description, sessions)
         self.sf = SimpleNamespace(getSessionService=lambda: service)
 
     def getSessionId(self):
@@ -75,11 +78,13 @@ class SessionHelpersTest(unittest.TestCase):
     def test_sort(self):
         sessions = [Session(FakeSession(i, "x", started=s)) for i, s in [(1, 1000), (2, 2000), (3, 1500)]]
         self.assertEqual([s.id for s in sort_sessions(sessions)], [2, 3, 1])
-
+        
     def test_find_session(self):
-        sessions = [Session(FakeSession(1, "a")), Session(FakeSession(2, "b"))]
-        self.assertIs(find_session(sessions, 2), sessions[1])
-        self.assertIsNone(find_session(sessions, 3))
+        client = FakeClient("b", sessions=[FakeSession(1, "a"), FakeSession(2, "b")])
+        manager = SessionManager(client)
+        self.assertEqual(manager.find_session(2).id, 2)
+        self.assertIsNone(manager.find_session(3))
+        self.assertEqual(manager.find_session().id, 2)  # no id means the current session
 
     def test_minutes_to_millis(self):
         self.assertEqual(minutes_to_millis(""), 0)

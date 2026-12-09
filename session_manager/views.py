@@ -12,11 +12,9 @@ from typing import Any, Callable
 
 from .time_helpers import minutes_to_millis, timeout_update_millis
 from .session_helpers import (
-    Session,
     SessionManager,
     sort_sessions,
     clean_description,
-    find_session,
 )
 
 
@@ -97,7 +95,7 @@ def api_sessions_list(request: HttpRequest, conn: BlitzGateway, **kwargs) -> Jso
 def api_session_uuid(request: HttpRequest, session_id: str | int, conn: BlitzGateway, **kwargs) -> JsonResponse:
     """Return one session UUID, only when explicitly requested."""
     session_manager = SessionManager(conn.c)
-    session = find_session(session_manager.sessions, int(session_id))
+    session = session_manager.find_session(int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
     return _json({"ok": True, "uuid": session.uuid})
@@ -114,7 +112,7 @@ def api_session_description(request: HttpRequest, session_id: str | int, conn: B
         raise BadRequest(str(exc))
 
     session_manager = SessionManager(conn.c)
-    session = find_session(session_manager.sessions, int(session_id))
+    session = session_manager.find_session(int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
     session.set_description(session_manager.session_service, description)
@@ -136,7 +134,7 @@ def api_session_timeouts(request: HttpRequest, session_id: str | int, conn: Blit
         raise BadRequest("Provide timeToLiveMinutes and/or timeToIdleMinutes")
 
     session_manager = SessionManager(conn.c)
-    session = find_session(session_manager.sessions, int(session_id))
+    session = session_manager.find_session(int(session_id))
     if session is None:
         return _json({"ok": False, "error": "Session not found"}, 404)
 
@@ -179,19 +177,19 @@ def api_sessions_delete(request: HttpRequest, conn: BlitzGateway, **kwargs) -> J
         raise BadRequest("'ids' must be a non-empty list of session ids")
 
     session_manager = SessionManager(conn.c)
-    sessions = session_manager.sessions
+    found_sessions = session_manager.find_sessions(ids)
 
     closed, errors = [], []
-    for session_id in ids:
-        session = find_session(sessions, session_id)
+    for id in ids:
+        session = found_sessions.get(id)
         if session is None:
-            errors.append({"id": session_id, "error": "Session not found"})
+            errors.append({"id": id, "error": "Session not found"})
         elif session.is_current(conn.c):
-            errors.append({"id": session_id, "error": "Cannot remove the current session"})
+            errors.append({"id": session.id, "error": "Cannot remove the current session"})
         else:
             try:
-                session_manager.session_service.closeSession(session)
-                closed.append(session_id)
+                session_manager.close_session(session)
+                closed.append(session.id)
             except Exception as exc:
-                errors.append({"id": session_id, "error": _error_text(exc)})
+                errors.append({"id": id, "error": _error_text(exc)})
     return _json({"ok": not errors, "closed": closed, "errors": errors})

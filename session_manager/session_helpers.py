@@ -29,6 +29,11 @@ class Session:
         return getattr(value, "val", value)
 
     @property
+    def raw(self) -> SessionI:
+        """Return the underlying omero.model.SessionI object."""
+        return self._session
+
+    @property
     def id(self) -> int:
         """Return the numeric id of this session."""
         return self._unwrap(self._session.id)
@@ -158,10 +163,23 @@ class SessionManager:
             session.set_description(self.session_service, description)
         return session
 
+    def close_session(self, session: Session) -> None:
+        """Close the given session."""
+        self.session_service.closeSession(session.raw)
 
-def find_session(sessions: list[Session], session_id: int) -> Session | None:
-    """Return the session with the given numeric id, or None."""
-    for session in sessions:
-        if session.id == session_id:
-            return session
-    return None
+    def find_session(self, session_id: int = None) -> Session | None:
+        """Return the Session object with the given numeric id, or None. If session_id is None, return the current session."""
+        sessions = self.sessions
+        if session_id is not None:
+            for session in sessions:
+                if session.id == session_id:
+                    return session
+        else:
+            for session in sessions:
+                if session.is_current(self.client):
+                    return session
+        return None
+
+    def find_sessions(self, session_ids: list[int]) -> dict[int, Session]:
+        """Return a dictionary mapping session IDs to Session objects with the given numeric ids."""
+        return {s.id: s for s in self.sessions if s.id in session_ids}
