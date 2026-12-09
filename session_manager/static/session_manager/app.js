@@ -153,6 +153,34 @@ function formatDuration(millis) {
     return `${(minutes / 1440).toFixed(minutes % 1440 ? 1 : 0)} d`;
 }
 
+// A time to live (> 0) that ends before "now" makes the server close the session right away.
+function expiresImmediately(row, field, minutes) {
+    const ttl = parseFloat(minutes) * 60000;
+    return field === "timeToLive" && ttl > 0 && row.started != null && row.started + ttl <= Date.now();
+}
+
+function confirmImmediateExpiry(row) {
+    const dialog = document.getElementById("ttl-warning-dialog");
+    const elapsed = formatDuration(Date.now() - row.started);
+    document.getElementById("ttl-warning-text").textContent =
+        `This session started ${elapsed} ago. The new time to live is shorter than that, ` +
+        "so the session will be closed immediately" +
+        (row.current ? " and you will be logged out of the current session." : ".");
+    return new Promise((resolve) => {
+        const confirmBtn = document.getElementById("ttl-warning-confirm");
+        const cancelBtn = document.getElementById("ttl-warning-cancel");
+        const finish = (result) => {
+            confirmBtn.onclick = cancelBtn.onclick = dialog.oncancel = null;
+            dialog.close();
+            resolve(result);
+        };
+        confirmBtn.onclick = () => finish(true);
+        cancelBtn.onclick = () => finish(false);
+        dialog.oncancel = (e) => { e.preventDefault(); finish(false); };
+        dialog.showModal();
+    });
+}
+
 function timeoutCell(row, field, payloadField) {
     const td = el("td");
     const editBtn = el("button", { type: "button", textContent: "Edit" });
@@ -170,7 +198,18 @@ function timeoutCell(row, field, payloadField) {
         const cancel = el("button", { type: "button", textContent: "Cancel" });
 
         save.addEventListener("click", () => {
-            post(`api/sessions/${row.id}/timeouts/`, { [payloadField]: input.value }).then((data) => {
+            const proceed = expiresImmediately(row, field, input.value)
+                ? confirmImmediateExpiry(row)
+                : Promise.resolve(true);
+            proceed.then((ok) => {
+                if (!ok) {
+                    return loadSessions().then(() => null);
+                }
+                return post(`api/sessions/${row.id}/timeouts/`, { [payloadField]: input.value });
+            }).then((data) => {
+                if (data === null) {
+                    return null;
+                }
                 if (!data.ok) {
                     throw new Error(data.error || "Could not update timeout");
                 }

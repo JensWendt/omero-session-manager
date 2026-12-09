@@ -57,6 +57,14 @@
                 </p>
             </form>
         </dialog>
+        <dialog id="ttl-warning-dialog">
+            <h2>Session would expire immediately</h2>
+            <p id="ttl-warning-text"></p>
+            <p>
+                <button type="button" id="ttl-warning-confirm" class="danger">Implement anyway</button>
+                <button type="button" id="ttl-warning-cancel">Cancel</button>
+            </p>
+        </dialog>
         <script src="{% static 'session_manager/app.js' %}"></script>
     </body>
 </html>
